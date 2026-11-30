@@ -1,0 +1,11 @@
+xgboost>=2.0
+pandas>=2.0
+pyarrow>=14
+numpy>=1.24
+scipy>=1.10
+matplotlib>=3.7
+pyyaml>=6.0
+optuna>=3.4        # 只有 --optuna-trials > 0 時需要
+xarray>=2023.1     # 讀全台網格 nc
+netCDF4>=1.6
+# mlflow           # 選用：configs/base.yaml tracking.mlflow: true

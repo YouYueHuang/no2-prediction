@@ -1,0 +1,149 @@
+# =============================================================================
+# feature_catalog.yaml — 輸入特徵說明（給 scripts/build_report.py 的「方法總覽」使用）
+#
+# 標註「＊待確認」的欄位是依資料夾名稱與常見慣例推定（原始 nc 檔沒有 units 屬性），
+# 請確認後直接修改本檔，重新執行 build_report.py 即可更新報告。
+# =============================================================================
+
+target:
+  name: NO2_gnd
+  description: 環境部空氣品質監測站逐時 NO₂ 觀測值（測站小時值資料，一般污染物）
+  unit: ppb
+  source: data_2023/.station-raw（空氣品質監測小時值資料）→ .ml-parquet
+
+groups:
+  meteorology: {label: 氣象（WRF 模式）, color: "#4C6EF5"}
+  satellite:   {label: 衛星觀測, color: "#AE3EC9"}
+  nightlight:  {label: 夜間燈光, color: "#F59F00"}
+  vegetation:  {label: 植生, color: "#2F9E44"}
+  landuse:     {label: 土地利用（靜態）, color: "#E8590C"}
+  location:    {label: 位置, color: "#495057"}
+  time:        {label: 時間, color: "#1098AD"}
+
+features:
+  U:
+    group: meteorology
+    description: 東西向風速分量（正值 = 西風）
+    unit: m/s ＊待確認
+    source: WRF/
+    resolution: 逐時；與網格相同
+  V:
+    group: meteorology
+    description: 南北向風速分量（正值 = 南風）
+    unit: m/s ＊待確認
+    source: WRF/
+    resolution: 逐時；與網格相同
+  Temp:
+    group: meteorology
+    description: 近地面氣溫
+    unit: K 或 °C ＊待確認
+    source: WRF/
+    resolution: 逐時；與網格相同
+  Hum:
+    group: meteorology
+    description: 近地面濕度（相對濕度）
+    unit: "% ＊待確認"
+    source: WRF/
+    resolution: 逐時；與網格相同
+  PBLH:
+    group: meteorology
+    description: 行星邊界層高度；越低代表垂直擴散越差，污染物容易累積
+    unit: m ＊待確認
+    source: WRF/
+    resolution: 逐時；與網格相同
+  SWD:
+    group: meteorology
+    description: 地表向下短波輻射；影響光化學反應與邊界層發展
+    unit: W/m² ＊待確認
+    source: WRF_SWD/
+    resolution: 逐時；與網格相同
+  troposphere_ozone:
+    group: satellite
+    description: 對流層臭氧（柱濃度）
+    unit: ＊待確認
+    source: O3/
+    resolution: 逐時（日間）；雲覆蓋時缺值
+  ozone:
+    group: satellite
+    description: 臭氧（總柱濃度）
+    unit: ＊待確認
+    source: O3/
+    resolution: 逐時（日間）；雲覆蓋時缺值
+  no2:
+    group: satellite
+    description: GEMS 同步衛星 NO₂ 柱濃度
+    unit: molecules/cm² ＊待確認
+    source: GEMS_NO2/
+    resolution: 逐時（日間）；雲覆蓋時缺值
+  VIIRS:
+    group: nightlight
+    description: NASA Black Marble 夜間燈光（Gap-Filled DNB BRDF-Corrected NTL），代表人類活動強度
+    unit: nW·cm⁻²·sr⁻¹（產品標準單位）
+    source: VIIRS/VIIRS_2023DDD.h5
+    resolution: 逐日
+  NDVI:
+    group: vegetation
+    description: 常態化差異植生指標（MODIS MOD13Q1）
+    unit: 無單位（−1 ~ 1）
+    source: NDVI/（MOD13Q1，250 m）
+    resolution: 16 日合成
+  Industry:
+    group: landuse
+    description: 工業用地面積比例
+    unit: m²/m²
+    source: Land/TaiwanLU_2023.nc（2023 國土利用）
+    resolution: 靜態
+  Road total length:
+    group: landuse
+    description: 道路總長度密度
+    unit: m/m²
+    source: Land/TaiwanLU_2023.nc（2023 國土利用）
+    resolution: 靜態
+  Business:
+    group: landuse
+    description: 商業用地面積比例
+    unit: m²/m²
+    source: Land/TaiwanLU_2023.nc（2023 國土利用）
+    resolution: 靜態
+  Residential:
+    group: landuse
+    description: 住宅用地面積比例
+    unit: m²/m²
+    source: Land/TaiwanLU_2023.nc（2023 國土利用）
+    resolution: 靜態
+  Lon:
+    group: location
+    description: 網格中心經度（測站資料為測站所在網格）
+    unit: °E
+    source: 網格座標
+    resolution: 靜態
+  Lat:
+    group: location
+    description: 網格中心緯度（測站資料為測站所在網格）
+    unit: °N
+    source: 網格座標
+    resolution: 靜態
+  Hr:
+    group: time
+    description: 當地時間小時（資料只有 8–15 時）
+    unit: 時
+    source: 時間欄位
+    resolution: 逐時
+  MM:
+    group: time
+    description: 月份
+    unit: 月
+    source: 時間欄位
+    resolution: —
+  day:
+    group: time
+    description: 日期（當月第幾天）
+    unit: 日
+    source: 時間欄位
+    resolution: —
+
+# 資料夾中有、但目前沒有作為模型輸入的資料
+unused:
+  - {name: AOD, source: AOD/, note: 氣膠光學厚度（未使用）}
+  - {name: ghg-emission, source: ghg-emission/, note: 溫室氣體排放資料（未使用）}
+  - {name: dem_20m / dem_mask_below_500m, source: ground-info/, note: 數值高程（未使用）}

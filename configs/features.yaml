@@ -1,0 +1,78 @@
+# =============================================================================
+# features.yaml — 衍生特徵登記表（單一定義）
+#
+# 每個衍生特徵只在 src/features/derived.py 實作一次，測站資料（load_dataset）與全台網格
+# （GridReader.iter_chunks）呼叫同一個函式，因此兩邊的算法必定一致。
+#
+# 使用方式：在 base.yaml 的 data.derived_features 列出「特徵名稱」或「群組名稱」，例如
+#     data.derived_features: [calendar, met_derived]
+#     python run_all_experiments.py --extra "--set data.derived_features=[calendar]"
+# 預設為空 = 只用原始 20 個特徵（基準）。
+#
+# 規則：
+#   * 只能使用「全台網格上也有」的輸入（原始特徵、日期、小時）；不可用 target 或測站專屬資訊
+#   * 衍生特徵允許缺值（例如前一天整天雲遮）：缺值稽核只看原始特徵，因此加入任何衍生特徵都不會
+#     改變訓練 / 評估的資料列 → 不同特徵組可以做成對比較
+#   * 「當天」類特徵只用 08–15 時（資料本身的時段），測站與網格相同
+#   * 修改本檔（定義、參數）會改變 version_hash，記錄在模型 meta 與 run_summary 中
+# =============================================================================
+
+version: 1
+
+params:
+  pblh_floor: 50.0                 # 邊界層高度下限（m），避免 1/PBLH 爆掉
+  # 2023（民國 112 年）政府行政機關辦公日曆表：平日放假日（週六日以外）與補行上班日（週六）
+  # 來源：行政院人事行政總處 112 年辦公日曆表
+  holidays: ["2023-01-02", "2023-01-20", "2023-01-23", "2023-01-24", "2023-01-25", "2023-01-26", "2023-01-27",
+             "2023-02-27", "2023-02-28", "2023-04-03", "2023-04-04", "2023-04-05",
+             "2023-06-22", "2023-06-23", "2023-09-29", "2023-10-09", "2023-10-10"]
+  makeup_workdays: ["2023-01-07", "2023-02-04", "2023-02-18", "2023-03-25", "2023-06-17", "2023-09-23"]
+  # 土地利用靜態圖層（netCDF：lon(x)、lat(y)、Var(16, y, x)；0.03° 網格，與 Merged 網格相同）
+  # 測站與網格都以「經緯度 → 最近格點」取值；海面 / 圖層範圍外 = 缺值
+  landuse_nc: data/raw/nc_datas/data_2023/Land/TaiwanLU_2023.nc
+  landuse_var: Var
+  # Var 第一維的順序（依 TaiwanLU_name.txt）；第 7–11 層內容與名稱對不上，不使用
+  landuse_index: {lu_forest: 0, lu_builtup: 1, lu_water: 2, lu_agri: 3, lu_mixed: 4, lu_grass: 5, lu_forest_edge: 6}
+  # 一致性檢查用：這 4 層應與測站資料中已有的欄位相同（build_features.py 會比對，確認圖層順序正確）
+  landuse_check: {Residential: 12, Business: 13, Industry: 14, Road total length: 15}
+
+groups:
+  calendar:
+    label: 星期與放假日
+    why: 交通與工業排放有週循環；週末 / 連假排放下降，模型目前只知道一年中的第幾天
+    features: [dow_sin, dow_cos, is_offday]
+  met_derived:
+    label: 氣象衍生量
+    why: 擴散條件由風速與邊界層高度共同決定；明確給出組合量，讓樹更容易用上（目前 PBLH、U、V 的 SHAP 很低）
+    features: [wind_speed, ventilation, inv_pblh, no2_per_pblh, pblh_runmean, ws_runmean]
+  sat_gap:
+    label: 衛星缺值處理
+    why: GEMS NO₂ 雲遮時缺值（15 時尤其多）；以當天其他小時、前幾天的平均補足，並告訴模型「這筆是補的」
+    features: [no2_missing, no2_daymean, no2_prev1d, no2_mean3d, no2_filled]
+  landuse:
+    label: 土地利用（新增 7 層）
+    why: 目前只用了住宅 / 商業 / 工業 / 道路；森林、建成區比例與核心區可區分背景站與市中心，針對「乾淨站高估、污染站低估」
+    features: [lu_forest, lu_builtup, lu_water, lu_agri, lu_mixed, lu_grass, lu_forest_edge]
+
+features:
+  dow_sin:      {group: calendar, unit: "-", inputs: [date], desc: "星期幾（週一 = 0）的 sin 編碼，週期 7"}
+  dow_cos:      {group: calendar, unit: "-", inputs: [date], desc: "星期幾的 cos 編碼，週期 7"}
+  is_offday:    {group: calendar, unit: "0/1", inputs: [date], desc: "非上班日：週六日或國定假日 = 1；補行上班的週六 = 0"}
+  wind_speed:   {group: met_derived, unit: "m/s", inputs: [U, V], desc: "風速 = √(U² + V²)"}
+  ventilation:  {group: met_derived, unit: "m²/s", inputs: [PBLH, U, V], desc: "通風係數 = PBLH × 風速；越小越容易累積"}
+  inv_pblh:     {group: met_derived, unit: "1/m", inputs: [PBLH], desc: "1 / max(PBLH, pblh_floor)；同樣排放下，混合層越淺濃度越高"}
+  no2_per_pblh: {group: met_derived, unit: "柱濃度/m", inputs: [no2, PBLH], desc: "衛星 NO₂ 柱濃度 / max(PBLH, pblh_floor)：柱濃度換算地面濃度的近似"}
+  pblh_runmean: {group: met_derived, unit: "m", inputs: [PBLH], desc: "當天 08 時到當下的 PBLH 平均（只用已發生的小時）"}
+  ws_runmean:   {group: met_derived, unit: "m/s", inputs: [U, V], desc: "當天 08 時到當下的風速平均（只用已發生的小時）"}
+  no2_missing:  {group: sat_gap, unit: "0/1", inputs: [no2], desc: "衛星 NO₂ 缺值 = 1"}
+  no2_daymean:  {group: sat_gap, unit: "同 no2", inputs: [no2], desc: "同一格當天 08–15 時有值小時的平均"}
+  no2_prev1d:   {group: sat_gap, unit: "同 no2", inputs: [no2], desc: "同一格前一天 08–15 時的平均"}
+  no2_mean3d:   {group: sat_gap, unit: "同 no2", inputs: [no2], desc: "同一格當天與前兩天的日平均再平均（有值的天）"}
+  no2_filled:   {group: sat_gap, unit: "同 no2", inputs: [no2], desc: "補值後的 NO₂：原值 → 當天平均 → 前一天平均"}
+  lu_forest:        {group: landuse, unit: "m²/m²", inputs: [Lon, Lat], desc: "Forest proportion"}
+  lu_builtup:       {group: landuse, unit: "m²/m²", inputs: [Lon, Lat], desc: "Builtup proportion"}
+  lu_water:         {group: landuse, unit: "m²/m²", inputs: [Lon, Lat], desc: "Water proportion"}
+  lu_agri:          {group: landuse, unit: "m²/m²", inputs: [Lon, Lat], desc: "Agri proportion"}
+  lu_mixed:         {group: landuse, unit: "m²/m²", inputs: [Lon, Lat], desc: "Mixed proportion"}
+  lu_grass:         {group: landuse, unit: "m²/m²", inputs: [Lon, Lat], desc: "Grass proportion"}
+  lu_forest_edge:   {group: landuse, unit: "m/m²", inputs: [Lon, Lat], desc: "Forest edge density"}

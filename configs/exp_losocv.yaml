@@ -1,0 +1,41 @@
+# =============================================================================
+# exp_losocv.yaml — 實驗二：Leave-One-Station-Out CV（不做 ensemble）
+#   評估 = OOF（每站只用沒看過它的 fold 模型）；地圖 = 全部測站重訓的單一最終模型
+# =============================================================================
+
+experiment:
+  name: losocv
+
+training:
+  early_stopping_rounds: 0    # LOSO 不切 validation set，每折以全部（過濾後）訓練資料訓練滿 n_estimators
+
+losocv:
+  stations: [15, 31, 42, 53]   # 15 松山、31 忠明、42 嘉義、53 楠梓；CLI --stations "15,31,42,53" 覆寫
+  # 超參數：LOSO 不使用 temporal 實驗的結果
+  #   optuna.n_trials > 0：LOSO 自己調參（見下方 tuning）
+  #   optuna.n_trials = 0：使用 base.yaml:model
+  #   params_path：只有手動指定時才使用（批次執行不會傳入）
+  params_path: null
+  tuning:
+    # 調參資料 = 排除「全部」留出測站後的其餘測站（缺值規則同訓練集）
+    # 目標 = 以測站分組的 K 折 CV（每折留出一組測站）的 pooled OOF RMSE → 針對跨站泛化選參數
+    # 所有 fold 共用同一組超參數；留出測站從未參與調參
+    n_folds: 5
+  model_dir: null              # fold 模型目錄；null = <output_dir>/models（最終模型固定在 <output_dir>/model）
+
+optuna:
+  n_trials: 0                  # CLI --optuna-trials 覆寫
+  sampler: tpe
+  pruner: median
+  n_startup_trials: 10
+  n_warmup_steps: 1            # 以「折」為單位
+  timeout_seconds: null
+  search_space:
+    n_estimators:     {type: int,   low: 100,  high: 1500, log: true}
+    learning_rate:    {type: float, low: 0.01, high: 0.3, log: true}
+    max_depth:        {type: int,   low: 3,    high: 12}
+    colsample_bytree: {type: float, low: 0.5,  high: 1.0}
+    subsample:        {type: float, low: 0.5,  high: 1.0}
+    reg_alpha:        {type: float, low: 1.0e-8, high: 10.0, log: true}
+    reg_lambda:       {type: float, low: 1.0e-3, high: 50.0, log: true}
+    min_child_weight: {type: float, low: 0.5,  high: 20.0, log: true}

@@ -1,0 +1,41 @@
+# =============================================================================
+# exp_cv.yaml — 實驗一：Temporal Blocked 5-Fold CV + Optuna
+# 會與 base.yaml 深度合併（此檔優先）
+#
+#   * 依「日期」排序後均分成 n_folds 段連續區間，每段輪流當 test（同一天的所有測站、所有小時同一折）
+#   * 不用 ensemble、不切 validation set（無 early stopping）
+#   * 缺值：先以 training.keep_missing_features 稽核全部資料，train 與 test 用同一條規則
+#     （evaluation.filter_test_like_training）
+#   * 評估 = 5 折 OOF 預測合併計算；地圖 / SHAP 用「全部資料 + 最佳超參數」重新訓練的單一最終模型
+# =============================================================================
+
+experiment:
+  name: cv
+
+cv:
+  n_folds: 5
+
+training:
+  early_stopping_rounds: 0     # CV 不切 validation set
+
+optuna:
+  n_trials: 0                  # CLI --optuna-trials 覆寫；0 = 不調參（用 base.yaml:model）
+  objective: cv                # 目標 = 同一組 5 折的 pooled OOF RMSE（同一組折用於調參與評估，分數略偏樂觀）
+  sampler: tpe
+  pruner: median
+  n_startup_trials: 10
+  n_warmup_steps: 1            # 以「折」為單位：至少做完 2 折才可能剪枝
+  timeout_seconds: null
+  search_space:
+    n_estimators:     {type: int,   low: 100,  high: 1500, log: true}   # 沒有 early stopping → 樹數一起搜尋
+    learning_rate:    {type: float, low: 0.01, high: 0.3, log: true}
+    max_depth:        {type: int,   low: 3,    high: 12}
+    colsample_bytree: {type: float, low: 0.5,  high: 1.0}
+    subsample:        {type: float, low: 0.5,  high: 1.0}
+    reg_alpha:        {type: float, low: 1.0e-8, high: 10.0, log: true}
+    reg_lambda:       {type: float, low: 1.0e-3, high: 50.0, log: true}
+    min_child_weight: {type: float, low: 0.5,  high: 20.0, log: true}
+
+shap:
+  max_samples: 5000
+  max_display: 20
