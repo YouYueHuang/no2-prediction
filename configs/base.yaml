@@ -58,9 +58,9 @@ data:
     - day
   # 衍生特徵（定義在 configs/features.yaml）：列群組或特徵名稱，例如 [calendar, met_derived]
   #   空 = 基準（只用上面的原始特徵）；測站與全台網格用同一份實作計算
-  derived_features: [dow_sin, dow_cos, is_offday, ws_runmean, no2_daymean, no2_prev1d, lu_forest, lu_builtup, lu_water, lu_agri, lu_mixed, lu_grass, lu_forest_edge]
+  derived_features: []
   # 不進模型的特徵（仍會讀入，可當衍生特徵的輸入），例如依 SHAP 剃除：[ozone, lu_mixed]
-  exclude_features: [PBLH, ozone, VIIRS, Road total length]
+  exclude_features: []
   # 週期性特徵 → 新增 <name>_sin / <name>_cos
   #   period: 數字，或 auto（DOY 用：閏年 366、平年 365）
   #   derive: doy → 由 date_col 計算一年中的第幾天（若 source 欄位已是 DOY 則直接使用）
@@ -163,10 +163,6 @@ evaluation:
 
 # 選用：MLflow 追蹤（資料夾內已有 mlflow.db）
 tracking:
-  # MLflow：batch 跑完後由 scripts/mlflow_log.py 寫入（run_all_experiments.py --mlflow 會自動呼叫）
-  # true = run_all_experiments.py 每次都自動記錄（不必加 --mlflow）
   mlflow: false
-  # 本機 server：mlflow server --backend-store-uri sqlite:///mlflow.db --artifacts-destination ./mlartifacts --host 127.0.0.1 --port 5000
-  # 也可用環境變數 MLFLOW_TRACKING_URI 覆寫（例如國網中心或同事的 server）
-  tracking_uri: http://127.0.0.1:5000
+  tracking_uri: sqlite:///mlflow.db
   experiment_name: no2-prediction
